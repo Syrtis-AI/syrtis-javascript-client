@@ -1,6 +1,6 @@
 # @syrtis-ai/syrtis-javascript-client
 
-Version: 13.4.0
+Version: 14.0.0
 
 ## Table of Contents
 
@@ -81,14 +81,6 @@ const messages = await sessionRepository.sendMessage({
 ```
 
 Other supported options: `files`, `contentType`, `format`, `stamps`, `name`, `metadata`, `fileStamps`, `parentRequestSecureId`, `timeZone`.
-
-### Stopping what a session has under way
-
-`stopSession` cancels the session's requests not done yet: no step more runs, a model already asked answers and nothing follows it. It returns how many were stopped.
-
-```typescript
-const stopped = await sessionRepository.stopSession('session_secure_id');
-```
 
 ### Sending several messages in one request
 
