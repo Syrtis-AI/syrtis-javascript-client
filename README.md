@@ -82,6 +82,14 @@ const messages = await sessionRepository.sendMessage({
 
 Other supported options: `files`, `contentType`, `format`, `stamps`, `name`, `metadata`, `fileStamps`, `parentRequestSecureId`, `timeZone`.
 
+### Stopping what a session has under way
+
+`stopSession` cancels the session's requests not done yet: no step more runs, a model already asked answers and nothing follows it. It returns how many were stopped.
+
+```typescript
+const stopped = await sessionRepository.stopSession('session_secure_id');
+```
+
 ### Sending several messages in one request
 
 All messages of a single `sendMessage` call belong to the same scenario request — the scenario processes them as one conversation turn (unlike two successive `sendMessage` calls, which create two turns). `content` is a shortcut for the first message; `messages` carries the others (or all of them), with the same defaults (`conversation`/`text`):

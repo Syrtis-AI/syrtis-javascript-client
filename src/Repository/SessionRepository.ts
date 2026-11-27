@@ -185,6 +185,18 @@ export default class SessionRepository extends AbstractApiRepository<Session> {
     };
   }
 
+  // Stops what the session has under way: its requests not done yet are
+  // cancelled, no step more runs. How many were.
+  async stopSession(sessionSecureId: string): Promise<number> {
+    const data = await this.post({
+      endpoint: `stop/${encodeURIComponent(sessionSecureId)}`,
+      payload: {},
+    });
+    const payload = this.extractPayload(data) as Record<string, unknown>;
+
+    return Number(payload.stopped ?? 0);
+  }
+
   // Fetches a scoped, short-lived Mercure subscriber JWT for this session.
   async fetchSubscribeInfo(sessionSecureId: string): Promise<SessionSubscribeInfo> {
     const data = await this.client
