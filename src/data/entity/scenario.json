@@ -321,6 +321,48 @@
       }
     },
     {
+      "name": "schedules",
+      "type": "collection",
+      "description": "Schedule>",
+      "target": "schedule",
+      "orm": {
+        "kind": "association",
+        "association_type": "one_to_many",
+        "target_entity": "App\\Entity\\Schedule",
+        "target": "schedule",
+        "mapped_by": "scenario",
+        "inversed_by": null,
+        "is_owning_side": false,
+        "orphan_removal": true,
+        "cascade": [
+          "persist",
+          "remove"
+        ],
+        "fetch": 2
+      }
+    },
+    {
+      "name": "webhooks",
+      "type": "collection",
+      "description": "Webhook>",
+      "target": "webhook",
+      "orm": {
+        "kind": "association",
+        "association_type": "one_to_many",
+        "target_entity": "App\\Entity\\Webhook",
+        "target": "webhook",
+        "mapped_by": "scenario",
+        "inversed_by": null,
+        "is_owning_side": false,
+        "orphan_removal": true,
+        "cascade": [
+          "persist",
+          "remove"
+        ],
+        "fetch": 2
+      }
+    },
+    {
       "name": "defaultEntrypoint",
       "type": "relation",
       "nullable": true,
@@ -549,6 +591,36 @@
         "is_owning_side": false,
         "orphan_removal": false,
         "cascade": {},
+        "fetch": 2
+      },
+      "schedules": {
+        "kind": "association",
+        "association_type": "one_to_many",
+        "target_entity": "App\\Entity\\Schedule",
+        "target": "schedule",
+        "mapped_by": "scenario",
+        "inversed_by": null,
+        "is_owning_side": false,
+        "orphan_removal": true,
+        "cascade": [
+          "persist",
+          "remove"
+        ],
+        "fetch": 2
+      },
+      "webhooks": {
+        "kind": "association",
+        "association_type": "one_to_many",
+        "target_entity": "App\\Entity\\Webhook",
+        "target": "webhook",
+        "mapped_by": "scenario",
+        "inversed_by": null,
+        "is_owning_side": false,
+        "orphan_removal": true,
+        "cascade": [
+          "persist",
+          "remove"
+        ],
         "fetch": 2
       },
       "defaultEntrypoint": {
