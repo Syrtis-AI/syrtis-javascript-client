@@ -1,6 +1,6 @@
 # @syrtis-ai/syrtis-javascript-client
 
-Version: 14.0.0
+Version: 14.1.0
 
 ## Table of Contents
 
