@@ -12,29 +12,29 @@ export type MessageCollectionRemoveOptions = {
 };
 
 export default class MessageCollection {
-  private readonly messagesBySecureId = new Map<string, Message>();
+  private readonly messagesById = new Map<string, Message>();
 
   constructor(messages: Message[] = []) {
     this.addMany(messages);
   }
 
   get size(): number {
-    return this.messagesBySecureId.size;
+    return this.messagesById.size;
   }
 
   add(message: Message, options: MessageCollectionAddOptions = {}): boolean {
     const { linkBranchRequests = false, replaceExisting = false } = options;
-    const secureId = MessageCollection.getSecureId(message);
+    const id = MessageCollection.getMessageId(message);
 
-    if (!secureId) {
+    if (!id) {
       return false;
     }
 
-    if (!replaceExisting && this.messagesBySecureId.has(secureId)) {
+    if (!replaceExisting && this.messagesById.has(id)) {
       return false;
     }
 
-    this.messagesBySecureId.set(secureId, message);
+    this.messagesById.set(id, message);
 
     if (linkBranchRequests) {
       this.linkWithPreviousRequest(message);
@@ -55,19 +55,19 @@ export default class MessageCollection {
   }
 
   clear(): void {
-    this.messagesBySecureId.clear();
+    this.messagesById.clear();
   }
 
-  hasSecureId(secureId: string): boolean {
-    return this.messagesBySecureId.has(secureId);
+  hasId(id: string): boolean {
+    return this.messagesById.has(id);
   }
 
-  getBySecureId(secureId: string): Message | null {
-    return this.messagesBySecureId.get(secureId) ?? null;
+  getById(id: string): Message | null {
+    return this.messagesById.get(id) ?? null;
   }
 
   toArray(): Message[] {
-    return Array.from(this.messagesBySecureId.values());
+    return Array.from(this.messagesById.values());
   }
 
   toSortedArray(): Message[] {
@@ -79,10 +79,10 @@ export default class MessageCollection {
     return sorted.length > 0 ? (sorted[sorted.length - 1] ?? null) : null;
   }
 
-  getMessagesByRequestSecureId(requestSecureId: string): Message[] {
+  getMessagesByRequestId(requestId: string): Message[] {
     const matches: Message[] = [];
-    for (const message of this.messagesBySecureId.values()) {
-      if (MessageCollection.getRequestSecureId(message) === requestSecureId) {
+    for (const message of this.messagesById.values()) {
+      if (MessageCollection.getRequestId(message) === requestId) {
         matches.push(message);
       }
     }
@@ -91,12 +91,12 @@ export default class MessageCollection {
   }
 
   findPreviousRequestMessages(message: Message): Message[] {
-    const previousRequestSecureId = MessageCollection.getPreviousRequestSecureId(message);
-    if (!previousRequestSecureId) {
+    const previousRequestId = MessageCollection.getPreviousRequestId(message);
+    if (!previousRequestId) {
       return [];
     }
 
-    return this.getMessagesByRequestSecureId(previousRequestSecureId);
+    return this.getMessagesByRequestId(previousRequestId);
   }
 
   isInBranch(message: Message): boolean {
@@ -105,22 +105,22 @@ export default class MessageCollection {
       return true;
     }
 
-    const messageRequestSecureId = MessageCollection.getRequestSecureId(message);
-    const previousRequestSecureId = MessageCollection.getPreviousRequestSecureId(message);
+    const messageRequestId = MessageCollection.getRequestId(message);
+    const previousRequestId = MessageCollection.getPreviousRequestId(message);
 
-    if (!messageRequestSecureId && !previousRequestSecureId) {
+    if (!messageRequestId && !previousRequestId) {
       return false;
     }
 
     for (const existingMessage of existingMessages) {
-      const existingRequestSecureId = MessageCollection.getRequestSecureId(existingMessage);
-      if (!existingRequestSecureId) {
+      const existingRequestId = MessageCollection.getRequestId(existingMessage);
+      if (!existingRequestId) {
         continue;
       }
 
       if (
-        (previousRequestSecureId && existingRequestSecureId === previousRequestSecureId) ||
-        (messageRequestSecureId && existingRequestSecureId === messageRequestSecureId)
+        (previousRequestId && existingRequestId === previousRequestId) ||
+        (messageRequestId && existingRequestId === messageRequestId)
       ) {
         return true;
       }
@@ -130,8 +130,8 @@ export default class MessageCollection {
   }
 
   getLastPreviousRequestMessage(message: Message): Message | null {
-    const requestSecureId = MessageCollection.getRequestSecureId(message);
-    if (!requestSecureId) {
+    const requestId = MessageCollection.getRequestId(message);
+    if (!requestId) {
       return null;
     }
 
@@ -142,7 +142,7 @@ export default class MessageCollection {
         continue;
       }
 
-      if (MessageCollection.getNextRequestSecureIds(candidate).includes(requestSecureId)) {
+      if (MessageCollection.getNextRequestIds(candidate).includes(requestId)) {
         return candidate;
       }
     }
@@ -156,12 +156,12 @@ export default class MessageCollection {
       return false;
     }
 
-    return MessageCollection.getNextRequestSecureIds(parent).length > 1;
+    return MessageCollection.getNextRequestIds(parent).length > 1;
   }
 
   getCurrentBranchIndex(message: Message): number {
-    const requestSecureId = MessageCollection.getRequestSecureId(message);
-    if (!requestSecureId) {
+    const requestId = MessageCollection.getRequestId(message);
+    if (!requestId) {
       return -1;
     }
 
@@ -170,12 +170,12 @@ export default class MessageCollection {
       return -1;
     }
 
-    return MessageCollection.getNextRequestSecureIds(parent).findIndex(
-      (candidate) => candidate === requestSecureId
+    return MessageCollection.getNextRequestIds(parent).findIndex(
+      (candidate) => candidate === requestId
     );
   }
 
-  getOtherBranchRequestSecureId(message: Message, offset: number): string | null {
+  getOtherBranchRequestId(message: Message, offset: number): string | null {
     const parent = this.getLastPreviousRequestMessage(message);
     if (!parent) {
       return null;
@@ -186,28 +186,28 @@ export default class MessageCollection {
       return null;
     }
 
-    const nextRequests = MessageCollection.getNextRequestSecureIds(parent);
+    const nextRequests = MessageCollection.getNextRequestIds(parent);
     return nextRequests[currentIndex + offset] ?? null;
   }
 
-  removeByRequestSecureId(
-    requestSecureId: string,
+  removeByRequestId(
+    requestId: string,
     options: MessageCollectionRemoveOptions = {}
   ): Message[] {
     const { unlinkBranchRequests = false } = options;
 
-    for (const [secureId, message] of this.messagesBySecureId.entries()) {
-      if (MessageCollection.getRequestSecureId(message) === requestSecureId) {
-        this.messagesBySecureId.delete(secureId);
+    for (const [id, message] of this.messagesById.entries()) {
+      if (MessageCollection.getRequestId(message) === requestId) {
+        this.messagesById.delete(id);
       }
     }
 
     if (unlinkBranchRequests) {
-      for (const message of this.messagesBySecureId.values()) {
-        const nextRequestSecureIds = MessageCollection.getNextRequestSecureIds(message);
-        const index = nextRequestSecureIds.indexOf(requestSecureId);
+      for (const message of this.messagesById.values()) {
+        const nextRequestIds = MessageCollection.getNextRequestIds(message);
+        const index = nextRequestIds.indexOf(requestId);
         if (index !== -1) {
-          nextRequestSecureIds.splice(index, 1);
+          nextRequestIds.splice(index, 1);
         }
       }
     }
@@ -216,43 +216,43 @@ export default class MessageCollection {
   }
 
   removeFrom(message: Message, options: MessageCollectionRemoveOptions = {}): Message[] {
-    const startRequestSecureId = MessageCollection.getRequestSecureId(message);
-    if (!startRequestSecureId) {
+    const startRequestId = MessageCollection.getRequestId(message);
+    if (!startRequestId) {
       return this.toSortedArray();
     }
 
-    const visitedRequestSecureIds = new Set<string>();
-    const queue: string[] = [startRequestSecureId];
+    const visitedRequestIds = new Set<string>();
+    const queue: string[] = [startRequestId];
 
     while (queue.length > 0) {
-      const requestSecureId = queue.shift();
-      if (!requestSecureId || visitedRequestSecureIds.has(requestSecureId)) {
+      const requestId = queue.shift();
+      if (!requestId || visitedRequestIds.has(requestId)) {
         continue;
       }
 
-      visitedRequestSecureIds.add(requestSecureId);
-      const branchMessages = this.getMessagesByRequestSecureId(requestSecureId);
+      visitedRequestIds.add(requestId);
+      const branchMessages = this.getMessagesByRequestId(requestId);
       for (const branchMessage of branchMessages) {
-        queue.push(...MessageCollection.getNextRequestSecureIds(branchMessage));
+        queue.push(...MessageCollection.getNextRequestIds(branchMessage));
       }
 
-      this.removeByRequestSecureId(requestSecureId, options);
+      this.removeByRequestId(requestId, options);
     }
 
     return this.toSortedArray();
   }
 
   private linkWithPreviousRequest(message: Message): void {
-    const requestSecureId = MessageCollection.getRequestSecureId(message);
-    if (!requestSecureId) {
+    const requestId = MessageCollection.getRequestId(message);
+    if (!requestId) {
       return;
     }
 
     const previousRequestMessages = this.findPreviousRequestMessages(message);
     for (const existingMessage of previousRequestMessages) {
-      const nextRequestSecureIds = MessageCollection.getNextRequestSecureIds(existingMessage);
-      if (!nextRequestSecureIds.includes(requestSecureId)) {
-        nextRequestSecureIds.push(requestSecureId);
+      const nextRequestIds = MessageCollection.getNextRequestIds(existingMessage);
+      if (!nextRequestIds.includes(requestId)) {
+        nextRequestIds.push(requestId);
       }
     }
   }
@@ -271,9 +271,9 @@ export default class MessageCollection {
       return leftDate - rightDate;
     }
 
-    const leftSecureId = MessageCollection.getSecureId(left) ?? '';
-    const rightSecureId = MessageCollection.getSecureId(right) ?? '';
-    return leftSecureId.localeCompare(rightSecureId);
+    const leftKey = MessageCollection.getMessageId(left) ?? '';
+    const rightKey = MessageCollection.getMessageId(right) ?? '';
+    return leftKey.localeCompare(rightKey);
   }
 
   private static getNumericId(message: Message): number | null {
@@ -281,9 +281,8 @@ export default class MessageCollection {
     return typeof value === 'number' ? value : null;
   }
 
-  // What a message is known by: its uuid, the one id the api gives since
-  // secure ids left it; a legacy payload's `secureId` otherwise.
-  private static getSecureId(message: Message): string | null {
+  // What a message is known by: its id — named `secureId` by the 2025 api.
+  private static getMessageId(message: Message): string | null {
     const record = MessageCollection.getRecord(message);
     return (
       MessageCollection.readString(record?.id) ?? MessageCollection.readString(record?.secureId)
@@ -294,14 +293,14 @@ export default class MessageCollection {
     return typeof value === 'string' && value.length > 0 ? value : null;
   }
 
-  private static getRequestSecureId(message: Message): string | null {
+  private static getRequestId(message: Message): string | null {
     const messageRecord = MessageCollection.getRecord(message);
     if (!messageRecord) {
       return null;
     }
 
-    // The request's uuid, however the payload carries it: the 2025 fields, the
-    // 2026 relation (an id, or a record of one).
+    // The request's id, however the payload carries it: the 2025 api's
+    // `requestSecureId`, the 2026 relation (an id, or a record of one).
     const requestRelation = messageRecord.request;
     const relationRecord = MessageCollection.getRecord(requestRelation);
 
@@ -309,22 +308,22 @@ export default class MessageCollection {
       MessageCollection.readString(messageRecord.requestSecureId) ??
       MessageCollection.readString(messageRecord.requestId) ??
       MessageCollection.readString(requestRelation) ??
-      MessageCollection.readString(relationRecord?.id) ??
-      MessageCollection.readString(relationRecord?.secureId)
+      MessageCollection.readString(relationRecord?.id)
     );
   }
 
-  private static getPreviousRequestSecureId(message: Message): string | null {
+  private static getPreviousRequestId(message: Message): string | null {
     const record = MessageCollection.getRecord(message);
     const metadata = MessageCollection.getRecord(record?.metadata);
 
     return (
+      // The 2025 api's name, then the 2026 one.
       MessageCollection.readString(record?._previousRequestSecureId) ??
-      MessageCollection.readString(metadata?.previousRequestSecureId)
+      MessageCollection.readString(metadata?.previousRequestId)
     );
   }
 
-  private static getNextRequestSecureIds(message: Message): string[] {
+  private static getNextRequestIds(message: Message): string[] {
     const record = MessageCollection.getRecord(message);
     const rawValue =
       record?._nextRequests ?? MessageCollection.getRecord(record?.metadata)?.nextRequests;

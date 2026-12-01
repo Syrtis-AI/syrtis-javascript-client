@@ -21,7 +21,7 @@ export type SessionMessagePayload = {
 };
 
 export type SessionSendMessageOptions = {
-  sessionSecureId: string;
+  sessionId: string;
   // Single-message shortcut; content/name/contentType/... describe one message.
   content?: string | null;
   contentType?: string;
@@ -33,7 +33,7 @@ export type SessionSendMessageOptions = {
   messages?: SessionMessagePayload[];
   files?: File[];
   fileStamps?: Record<string, string[]>;
-  parentRequestSecureId?: string | null;
+  parentRequestId?: string | null;
   timeZone?: string | null;
   // When true, the API waits for the whole response to be processed
   // before returning the HTTP response.
@@ -41,7 +41,7 @@ export type SessionSendMessageOptions = {
 };
 
 // Payload published by the API on the versioned session Mercure topic
-// ({apiVersion}/entity/session/event/{secureId}): { event, data } where
+// ({apiVersion}/entity/session/event/{id}): { event, data } where
 // data is the standard 2026 API item {type, entity, metadata, relationships},
 // identical to REST responses. entityType is data.type, i.e. the entity name
 // (Message.entityName, Request.entityName, ...).
@@ -51,7 +51,7 @@ export type SessionLiveEvent = {
   data: Record<string, unknown>;
 };
 
-// Response of GET session/subscribe-info/{secureId}.
+// Response of GET session/subscribe-info/{id}.
 export type SessionSubscribeInfo = {
   hubUrl: string;
   jwt: string;
@@ -60,7 +60,7 @@ export type SessionSubscribeInfo = {
 };
 
 export type SessionSubscribeOptions = {
-  sessionSecureId: string;
+  sessionId: string;
   onMessage?: (message: Message, liveEvent: SessionLiveEvent) => void;
   onRequest?: (request: Request, liveEvent: SessionLiveEvent) => void;
   // Called for every event, including entity types without a dedicated handler.
@@ -84,16 +84,16 @@ export type SessionSendMessageAndWaitOptions = SessionSendMessageOptions & {
 };
 
 export type SessionFetchHistoryOptions = {
-  sessionSecureId: string;
+  sessionId: string;
   page?: number;
   length?: number | null;
-  lastRequestSecureId?: string | null;
+  lastRequestId?: string | null;
   orderBy?: string | null;
   orderDirection?: 'ASC' | 'DESC' | null;
 };
 
 export type SessionCreateOptions = {
-  scenarioSecureId: string;
+  scenarioId: string;
   title?: string | null;
 };
 
@@ -109,7 +109,7 @@ export default class SessionRepository extends AbstractApiRepository<Session> {
   }
 
   // Creates a new session on the given scenario and returns it hydrated
-  // (its secureId is then used for continue/history/subscribe).
+  // (its id is then used for continue/history/subscribe).
   // Input validation is the API's job — payload is sent as-is.
   async createSession(options: SessionCreateOptions): Promise<Session> {
     const data = await this.post({
@@ -124,7 +124,7 @@ export default class SessionRepository extends AbstractApiRepository<Session> {
 
   async sendMessage(options: SessionSendMessageOptions): Promise<Message[]> {
     const {
-      sessionSecureId,
+      sessionId,
       content = null,
       files = [],
       contentType,
@@ -133,7 +133,7 @@ export default class SessionRepository extends AbstractApiRepository<Session> {
       metadata,
       messages = [],
       fileStamps = {},
-      parentRequestSecureId = null,
+      parentRequestId = null,
       timeZone = null,
       sync = false,
     } = options;
@@ -160,12 +160,13 @@ export default class SessionRepository extends AbstractApiRepository<Session> {
     const data = await this.client
       .requestFormDataFromJson({
         path: this.buildPath(
-          `continue/${encodeURIComponent(sessionSecureId)}${sync ? '/sync' : ''}`
+          `continue/${encodeURIComponent(sessionId)}${sync ? '/sync' : ''}`
         ),
         data: {
           messages: messagePayloads,
           fileStamps,
-          parentRequestSecureId,
+          // The 2025 api names the request answered by its old name.
+          [this.isApi2025() ? 'parentRequestSecureId' : 'parentRequestId']: parentRequestId,
           timeZone: timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone,
         },
         files,
@@ -187,9 +188,9 @@ export default class SessionRepository extends AbstractApiRepository<Session> {
 
   // Stops what the session has under way: its requests not done yet are
   // cancelled, no step more runs. How many were.
-  async stopSession(sessionSecureId: string): Promise<number> {
+  async stopSession(sessionId: string): Promise<number> {
     const data = await this.post({
-      endpoint: `stop/${encodeURIComponent(sessionSecureId)}`,
+      endpoint: `stop/${encodeURIComponent(sessionId)}`,
       payload: {},
     });
     const payload = this.extractPayload(data) as Record<string, unknown>;
@@ -198,10 +199,10 @@ export default class SessionRepository extends AbstractApiRepository<Session> {
   }
 
   // Fetches a scoped, short-lived Mercure subscriber JWT for this session.
-  async fetchSubscribeInfo(sessionSecureId: string): Promise<SessionSubscribeInfo> {
+  async fetchSubscribeInfo(sessionId: string): Promise<SessionSubscribeInfo> {
     const data = await this.client
       .get({
-        path: this.buildPath(`subscribe-info/${encodeURIComponent(sessionSecureId)}`),
+        path: this.buildPath(`subscribe-info/${encodeURIComponent(sessionId)}`),
       })
       .json<unknown>();
 
@@ -241,8 +242,8 @@ export default class SessionRepository extends AbstractApiRepository<Session> {
     const connection = new LiveUpdatesConnection({
       driver: client.hasLiveUpdatesDriver()
         ? client.getLiveUpdatesDriver()
-        : new SessionSubscribeInfoDriver(this, options.sessionSecureId),
-      topics: [this.buildLiveTopic(options.sessionSecureId)],
+        : new SessionSubscribeInfoDriver(this, options.sessionId),
+      topics: [this.buildLiveTopic(options.sessionId)],
       onStatusChange: options.onStatusChange,
       onMessage: (payload) => {
         const reportInvalid = (error?: unknown) => {
@@ -316,7 +317,7 @@ export default class SessionRepository extends AbstractApiRepository<Session> {
       };
 
       connection = this.subscribe({
-        sessionSecureId: sendOptions.sessionSecureId,
+        sessionId: sendOptions.sessionId,
         onMessage: (message) => {
           if (!settled && isReply(message)) {
             settle(() => resolve(message));
@@ -345,9 +346,16 @@ export default class SessionRepository extends AbstractApiRepository<Session> {
     });
   }
 
-  protected buildLiveTopic(sessionSecureId: string): string {
+  // Whether the client speaks the 2025 api: the one naming ids `…SecureId`.
+  protected isApi2025(): boolean {
+    // SyrtisClient.API_VERSION_2025_3, written here: SyrtisClient is imported
+    // as a type alone, it imports the repositories.
+    return (this.client as SyrtisClient).getApiVersion() === '2025-3';
+  }
+
+  protected buildLiveTopic(sessionId: string): string {
     const client = this.client as SyrtisClient;
-    return `${client.getApiVersion()}/entity/session/event/${sessionSecureId}`;
+    return `${client.getApiVersion()}/entity/session/event/${sessionId}`;
   }
 
   protected parseLiveEvent(payload: unknown): SessionLiveEvent | null {
@@ -391,17 +399,17 @@ export default class SessionRepository extends AbstractApiRepository<Session> {
 
   async fetchHistory(options: SessionFetchHistoryOptions): Promise<SessionHistory> {
     const {
-      sessionSecureId,
+      sessionId,
       page = 0,
       length = 50,
-      lastRequestSecureId = null,
+      lastRequestId = null,
       orderBy = null,
       orderDirection = null,
     } = options;
 
-    const trimmedSecureId = String(sessionSecureId || '').trim();
-    if (!trimmedSecureId) {
-      throw new Error('Session secureId is required.');
+    const trimmedId = String(sessionId || '').trim();
+    if (!trimmedId) {
+      throw new Error('Session id is required.');
     }
 
     const searchParams: Record<string, string | number> = {
@@ -412,8 +420,9 @@ export default class SessionRepository extends AbstractApiRepository<Session> {
       searchParams.length = length;
     }
 
-    if (lastRequestSecureId) {
-      searchParams.lastRequestSecureId = lastRequestSecureId;
+    if (lastRequestId) {
+      // The 2025 api names it by its old name.
+      searchParams[this.isApi2025() ? 'lastRequestSecureId' : 'lastRequestId'] = lastRequestId;
     }
 
     if (orderBy) {
@@ -426,7 +435,7 @@ export default class SessionRepository extends AbstractApiRepository<Session> {
 
     const data = await this.client
       .get({
-        path: this.buildPath(`history/${encodeURIComponent(trimmedSecureId)}`),
+        path: this.buildPath(`history/${encodeURIComponent(trimmedId)}`),
         options: { searchParams },
       })
       .json<unknown>();

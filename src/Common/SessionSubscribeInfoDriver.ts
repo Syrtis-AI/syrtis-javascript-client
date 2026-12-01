@@ -10,14 +10,14 @@ import type { SessionSubscribeInfo } from '../Repository/SessionRepository.js';
 const EXPIRATION_MARGIN_MS = 60000;
 
 // Driver that fetches a scoped, short-lived Mercure subscriber JWT from the
-// API (session/subscribe-info/{secureId}) before each connection, caching it
+// API (session/subscribe-info/{id}) before each connection, caching it
 // until close to expiration. Reconnections automatically pick a fresh JWT.
 export default class SessionSubscribeInfoDriver implements LiveUpdatesDriverInterface {
   private cachedInfo: SessionSubscribeInfo | null = null;
 
   constructor(
     private readonly repository: SessionRepository,
-    private readonly sessionSecureId: string
+    private readonly sessionId: string
   ) {}
 
   async connect(options: LiveUpdatesDriverConnectOptions): Promise<EventSource> {
@@ -37,7 +37,7 @@ export default class SessionSubscribeInfoDriver implements LiveUpdatesDriverInte
       return this.cachedInfo;
     }
 
-    this.cachedInfo = await this.repository.fetchSubscribeInfo(this.sessionSecureId);
+    this.cachedInfo = await this.repository.fetchSubscribeInfo(this.sessionId);
 
     return this.cachedInfo;
   }
