@@ -159,9 +159,7 @@ export default class SessionRepository extends AbstractApiRepository<Session> {
 
     const data = await this.client
       .requestFormDataFromJson({
-        path: this.buildPath(
-          `continue/${encodeURIComponent(sessionId)}${sync ? '/sync' : ''}`
-        ),
+        path: this.buildPath(`continue/${encodeURIComponent(sessionId)}${sync ? '/sync' : ''}`),
         data: {
           messages: messagePayloads,
           fileStamps,

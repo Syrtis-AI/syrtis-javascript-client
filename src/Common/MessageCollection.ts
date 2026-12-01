@@ -190,10 +190,7 @@ export default class MessageCollection {
     return nextRequests[currentIndex + offset] ?? null;
   }
 
-  removeByRequestId(
-    requestId: string,
-    options: MessageCollectionRemoveOptions = {}
-  ): Message[] {
+  removeByRequestId(requestId: string, options: MessageCollectionRemoveOptions = {}): Message[] {
     const { unlinkBranchRequests = false } = options;
 
     for (const [id, message] of this.messagesById.entries()) {
